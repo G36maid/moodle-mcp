@@ -63,17 +63,29 @@ cargo build --release
 ## Verify the Install
 
 `moodle-mcp` with no arguments starts the MCP stdio server — it blocks
-waiting for a client, which is expected. To confirm the binary is on your
-PATH and see its version, run it with an unknown subcommand:
+waiting for a client, which is expected. Use the CLI surface to confirm
+the binary is on your PATH instead:
 
 ```sh
-moodle-mcp help
-# moodle-mcp: unknown subcommand 'help'
-# usage: moodle-mcp [serve] | moodle-mcp auth [--url <site> ...]
+moodle-mcp --help          # version, subcommands (serve · auth · init · 20 tools)
+moodle-mcp auth status     # credential state once you've logged in
 ```
 
-When the server starts it logs `starting moodle-mcp v0.1.4 for …` to stderr
+When the server starts it logs `starting moodle-mcp v… for …` to stderr
 (logs go to stderr; stdout is reserved for the MCP protocol stream).
+
+## The CLI and the Agent Skill
+
+The same binary doubles as a command-line client — `moodle-mcp
+get-schedule --days 14`, `moodle-mcp fetch-file <url>`, … — for
+shell-driven agents, cron jobs, and pipes; output is JSON. Agents that
+read skills discover it via:
+
+```sh
+moodle-mcp init   # installs SKILL.md into ~/.claude/skills, ~/.agents/skills
+```
+
+See [Configuration](./configuration.md) for the credential model.
 
 ## Next Steps
 

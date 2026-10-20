@@ -16,6 +16,12 @@ fields that 4.x/5.x include.
 
 ## Read vs. Write
 
+Every tool here is also a CLI subcommand with the same name (hyphens
+instead of underscores — `get_schedule` → `moodle-mcp get-schedule`),
+reading the same stored credential; use whichever surface your context
+makes natural. The write stance is identical on both: WRITE operations
+act as the token owner.
+
 Each tool is either read-only or a write. Write tools act **as the token
 owner** — the server's instructions tell the agent to confirm with you
 before calling them, and the tool descriptions repeat it. Uploads land in
