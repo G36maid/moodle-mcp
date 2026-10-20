@@ -12,6 +12,7 @@
 # Reference
 
 - [Tools](./tools.md)
+- [Taiwan Moodle Compatibility](./taiwan-schools.md)
 - [Security & Authentication](./security.md)
 
 ---

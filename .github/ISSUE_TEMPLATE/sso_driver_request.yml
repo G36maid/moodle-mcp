@@ -1,0 +1,56 @@
+name: SSO driver request (+1 my school)
+description: Request an SSO login driver for a school where accounts have no local Moodle password (moodle-mcp auth answers invalidlogin)
+title: "[sso] Driver for <school name>"
+labels: ["enhancement", "sso-driver"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Schools whose browser login goes through a federated portal (OIDC/SAML)
+        often give accounts **no local Moodle password** — every password gets
+        `invalidlogin` from `login/token.php`. moodle-mcp's answer is a
+        per-school driver in `src/sso/` that replays the school's own login
+        chain over plain HTTP. This template is how the next driver gets
+        prioritized: demand decides.
+  - type: input
+    id: school
+    attributes:
+      label: School name
+      placeholder: e.g. 國立政治大學 NCCU
+    validations:
+      required: true
+  - type: input
+    id: site
+    attributes:
+      label: Moodle site URL
+      placeholder: e.g. https://moodle.example.edu.tw
+    validations:
+      required: true
+  - type: dropdown
+    id: login-shape
+    attributes:
+      label: What does the browser login look like?
+      options:
+        - Redirects to a school portal (SSO), then back to Moodle
+        - Local Moodle username/password form
+        - Not sure
+    validations:
+      required: true
+  - type: textarea
+    id: auth-output
+    attributes:
+      label: What did `moodle-mcp auth` answer?
+      description: Paste the error text (it never contains your password; do not paste your password anywhere).
+      placeholder: |
+        e.g. Moodle API error [invalidlogin]: Invalid login, please try again
+    validations:
+      required: true
+  - type: checkboxes
+    id: help
+    attributes:
+      label: Can you help verify?
+      options:
+        - label: I can test the driver with my own account once it exists
+          required: false
+        - label: I can capture the login chain (browser DevTools → copy as cURL, credentials redacted)
+          required: false
