@@ -85,6 +85,22 @@ fn content_type_of(resp: &reqwest::Response) -> String {
 /// plain text passes through; anything else (zip, images…) cannot be
 /// converted — download it instead. The web-service token is injected into
 /// `pluginfile.php` URLs automatically.
+/// Same-site guard for the file tools, shared by the MCP wrapper and the
+/// CLI: this process makes requests the agent's harness cannot see or gate,
+/// so its footprint stays inside the Moodle site (plus the canonical
+/// wwwroot host from site info, for alias-configured sites).
+/// MOODLE_ALLOW_EXTERNAL_FETCH=1 opts out.
+pub fn url_guard(
+    client: &MoodleClient,
+    url: &str,
+    siteurl: Option<&str>,
+) -> Result<(), MoodleError> {
+    if client.allow_external_fetch() {
+        return Ok(());
+    }
+    client.ensure_same_site(url, siteurl)
+}
+
 pub async fn fetch_file(client: &MoodleClient, url: &str) -> Result<Value, MoodleError> {
     let resp = client.download_file(url).await?;
     let status = resp.status().as_u16();

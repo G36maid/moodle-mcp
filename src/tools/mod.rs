@@ -284,23 +284,15 @@ impl MoodleMcp {
             .unwrap_or(0))
     }
 
-    /// The list of WS functions enabled for this token. Entries are objects
-    /// `{name, version}` on every Moodle version; plain strings are tolerated.
+    /// The list of WS functions enabled for this token — shared extraction
+    /// with the CLI frontend ([`crate::session::function_names`]). Entries
+    /// are objects `{name, version}` on every Moodle version; plain strings
+    /// are tolerated.
     async fn allowed_functions(&self) -> Vec<String> {
         self.site_info_cached()
             .await
-            .ok()
-            .and_then(|v| v.get("functions").and_then(Value::as_array).cloned())
+            .map(|v| crate::session::function_names(&v))
             .unwrap_or_default()
-            .into_iter()
-            .filter_map(|f| {
-                if let Some(s) = f.as_str() {
-                    Some(s.to_string())
-                } else {
-                    f.get("name").and_then(Value::as_str).map(str::to_string)
-                }
-            })
-            .collect()
     }
 
     /// Resolve the WS function name for version-dependent features: the first
@@ -308,19 +300,7 @@ impl MoodleMcp {
     /// when the list is unavailable).
     async fn pick_function(&self, candidates: &[&str]) -> Result<String, MoodleError> {
         let allowed = self.allowed_functions().await;
-        if allowed.is_empty() {
-            return Ok(candidates[0].to_string());
-        }
-        candidates
-            .iter()
-            .find(|c| allowed.iter().any(|f| f == *c))
-            .map(|c| (*c).to_string())
-            .ok_or_else(|| {
-                MoodleError::Config(format!(
-                    "none of the required functions are enabled for this token: {}",
-                    candidates.join(", ")
-                ))
-            })
+        crate::session::pick_from_allowed(&allowed, candidates)
     }
 
     /// The token owner's enrolled course ids (cached, 10-minute TTL; Arc for
@@ -332,21 +312,7 @@ impl MoodleMcp {
             return Ok(hit);
         }
         let user_id = self.current_user_id().await?;
-        let raw: Value = self
-            .client
-            .call(
-                "core_enrol_get_users_courses",
-                &json!({ "userid": user_id }),
-            )
-            .await?;
-        let ids: Vec<i64> = raw
-            .as_array()
-            .cloned()
-            .unwrap_or_default()
-            .into_iter()
-            .filter_map(|c| c.get("id").and_then(Value::as_i64))
-            .collect();
-        let ids = Arc::new(ids);
+        let ids = Arc::new(crate::session::enrolled_course_ids(&self.client, user_id).await?);
         *self.courses_cache.write().await = Some((std::time::Instant::now(), ids.clone()));
         Ok(ids)
     }
@@ -355,15 +321,12 @@ impl MoodleMcp {
     /// the Moodle site (plus the canonical wwwroot host from site info, for
     /// alias-configured sites). MOODLE_ALLOW_EXTERNAL_FETCH=1 opts out.
     async fn file_url_guard(&self, url: &str) -> Result<(), MoodleError> {
-        if self.client.allow_external_fetch() {
-            return Ok(());
-        }
         let siteurl = self
             .site_info_cached()
             .await
             .ok()
             .and_then(|v| v.get("siteurl").and_then(Value::as_str).map(str::to_string));
-        self.client.ensure_same_site(url, siteurl.as_deref())
+        files::url_guard(&self.client, url, siteurl.as_deref())
     }
 }
 
