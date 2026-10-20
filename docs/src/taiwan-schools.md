@@ -1,55 +1,60 @@
 # Taiwan Moodle Compatibility
 
-moodle-mcp was built against Taiwanese university Moodles first, and the
-project maintains something no other Moodle tooling has: a survey of all
-158 higher-education institutions in Taiwan — which LMS each runs, exact
-Moodle versions (via build-number fingerprinting), and whether the
-mobile-app web-service channel is open. This page turns that into a
-practical "will it work at my school?" answer.
-
-The honest headline: **most schools work out of the box, and the failure
-modes are knowable in advance.**
+Every claim on this page is a live probe run on 2026-10-20 against the
+school endpoints themselves — login-page fingerprints, `lib/upgrade.txt`
+version headers, and a no-credential `login/token.php` probe (the same one
+`moodle-mcp auth` would make). The probe commands are printed below so
+anyone can reproduce or dispute them. The sample frame is the 166 hosts
+monitored by the public [Moodle Monitor Taiwan](https://moodle.mygo.tw/)
+plus the hosts this repo already knows about.
 
 ## Two Different Questions
 
-"Web services available" and "`moodle-mcp auth` password login works" are
-different signals, and confusing them wastes everyone's time:
+"Web services open" and "password login works" are different signals, and
+confusing them wastes everyone's time:
 
-| Signal                   | How it's observed                                     | What it proves                                            |
-| ------------------------ | ----------------------------------------------------- | --------------------------------------------------------- |
-| **WS available**         | `/login/token.php` answers `invalidlogin` (not error) | The mobile-app web-service channel is enabled on the site |
-| **Password path viable** | `moodle-mcp auth` succeeds with school credentials    | Your account has a **local Moodle password**              |
+| Signal                   | How it's observed                                        | What it proves                                |
+| ------------------------ | -------------------------------------------------------- | --------------------------------------------- |
+| **WS open**              | `/login/token.php` answers `invalidlogin` (not an error) | The mobile-app web-service channel is enabled |
+| **Password path viable** | `moodle-mcp auth` succeeds with school credentials       | Your account has a **local Moodle password**  |
 
-`invalidlogin` cannot distinguish "wrong password" from "this account
-authenticates only through SSO and has no local Moodle password" — the
-table below keeps the two columns separate for exactly that reason.
+Both error shapes were observed live in this probe: NCKU answers
+`invalidlogin` (WS open), while 中信科大 and 南華 answer
+`enablewsdescription` (web services fully off). `invalidlogin` cannot
+distinguish "wrong password" from "this account authenticates only through
+SSO" — which is why the two columns below stay separate.
 
-## Verified Schools
+## What the Live Probe Found
 
-Filled progressively as schools are tested against the live recipe below;
-every row carries what was actually verified, not what a data sheet says.
+Of 167 hosts probed: **42 answer `invalidlogin` (WS open)**, 6 answer
+`enablewsdescription` (WS off), and the rest are unreachable from the
+probe network, return custom non-standard responses, or are not Moodle
+(TronClass and Canvas hosts among the monitored list).
 
-| School                          | Site                  | WS available | Password path | SSO driver                    |
-| ------------------------------- | --------------------- | ------------ | ------------- | ----------------------------- |
-| NTNU 國立臺灣師範大學           | `moodle.ntnu.edu.tw`  | ✔ verified  | ✔ verified   | — (not needed)                |
-| NTUST 國立臺灣科技大學          | `moodle.ntust.edu.tw` | ✔ verified  | ✘ pure OIDC   | ✔ built-in (`ssoam2` replay) |
-| NYCU 國立陽明交通大學 (E3)      | —                     | ✔ verified  | ✔ verified   | — (not needed)                |
-| NCKU 國立成功大學 (NCKU Moodle) | —                     | ✔ verified  | ✔ verified   | — (not needed)                |
+Reference schools — every cell below was measured, not inherited:
 
-What the verified statuses mean:
+| School                   | Site                    | Version (evidence)          | WS open                    | Login path                                              |
+| ------------------------ | ----------------------- | --------------------------- | -------------------------- | ------------------------------------------------------- |
+| NTNU 國立臺灣師範大學    | `moodle3.ntnu.edu.tw`   | 3.7 (upgrade.txt + build)   | ✔                         | local form; note the 5-tries lockout                    |
+| NCKU 國立成功大學        | `moodle.ncku.edu.tw`    | 3.8 (upgrade.txt)           | ✔                         | local form                                              |
+| NTHU 國立清華大學 eLearn | `elearn.nthu.edu.tw`    | —                           | ✔                         | local form                                              |
+| NCCU 國立政治大學        | `moodle45.nccu.edu.tw`  | —                           | ✔                         | local form                                              |
+| NYCU 國立陽明交通大學    | `e3p.nycu.edu.tw`       | —                           | ✔                         | local form (E3's token.php is patched; probe E3P)       |
+| NTUST 國立臺灣科技大學   | `moodle2.ntust.edu.tw`  | —                           | blocked from probe network | **SSO-only**: login redirects to the school OIDC portal |
+| 崑山科技大學             | `moodle.ksu.edu.tw`     | 5.2 (build `2026042001.07`) | ✔                         | local form                                              |
+| 中正大學 TC4U            | `tc4u.ccu.edu.tw`       | 5.2 (build `2026042002`)    | ✔                         | local form                                              |
+| 台北城市科技大學         | `newmoodle.tpcu.edu.tw` | 2.5 (upgrade.txt)           | custom                     | local form                                              |
 
-- **WS available ✔** — the site answers the mobile-app login endpoint; the
-  web-service channel Moodle's official app uses is open.
-- **Password path ✔** — username/password login through `moodle-mcp auth`
-  succeeded against the live site. This is the ordinary case for schools
-  whose browser login is a local Moodle form, and also for many
-  SSO-federated schools that still keep a dual-track local password.
-- **NTUST's ✘ is not a defect** — accounts live in an OIDC federation
-  (`ssoam2`/IdentityServer) and have **no local Moodle password**; any
-  password gets `invalidlogin`. moodle-mcp's answer is a first-class SSO
-  driver that replays the school's own login chain over plain HTTP — no
-  browser, no page scraping. This is a design decision, not a workaround:
-  `src/sso/` holds one self-contained driver per school.
+"Local form" means the login page posts to Moodle's own
+`/login/index.php` — the shape `moodle-mcp auth`'s password path uses.
+Whether a specific account can use it depends on the school keeping a
+local password; that is per-account fact you test by running `auth`.
+
+NTUST is the one verified exception: its login page redirects to
+`ssoam2.ntust.edu.tw` (IdentityServer, `client_id=moodle2_Id`), so
+accounts have no local Moodle password. moodle-mcp ships a first-class
+driver for it (`src/sso/ntust.rs`), replaying the school's own login chain
+over plain HTTP — no browser, no page scraping.
 
 ### Check Your Own School
 
@@ -59,56 +64,64 @@ moodle-mcp auth               # answer the prompts with school credentials
 
 - Success → done; the credential is stored and both the MCP server and
   the CLI work.
-- `invalidlogin` → either the password is wrong, or your school is an
-  SSO-only house like NTUST. Retry once carefully; if it still fails,
-  [file an SSO-driver request](https://github.com/G36maid/moodle-mcp/issues/new?template=sso_driver_request.yml)
-  — that's how the next driver gets prioritized.
-- A connection error / non-JSON response → the site may have web services
-  off entirely; see [Security & Authentication](./security.md) for what
-  to ask your administrator.
+- `invalidlogin` after a careful retry → the account likely has no local
+  password; [file an SSO-driver request](https://github.com/G36maid/moodle-mcp/issues/new?template=sso_driver_request.yml).
+- A connection error or non-JSON response → web services may be off
+  entirely; see [Security & Authentication](./security.md) for what to
+  ask your administrator.
 
 ## Version Spread (Why 3.7 → 5.x Support Matters)
 
-Taiwan's Moodles span **2.5 → 5.2** across the 100+ schools running
-Moodle — a twenty-year version range live in production, including
-release lines Moodle itself no longer supports. This is why moodle-mcp
-treats 3.7 as its floor and absorbs response-shape differences per
-version instead of targeting only current releases: at Taiwanese
-universities, "just use the latest Moodle" is not a thing.
+The probe caught Moodle **2.5 (台北城市) and 5.2 (崑山, 中正 TC4U) live in
+production** — a twenty-year version range on Taiwanese campuses,
+including release lines upstream no longer supports. NTNU — the repo's
+primary test bed — measures 3.7, which is exactly why moodle-mcp treats
+3.7 as its floor and absorbs per-version response differences instead of
+targeting only current releases.
 
-The full per-school matrix (site, exact version, evidence links) is being
-filled in from the survey data as schools get live-verified — rows land
-here only once someone actually ran against the site.
+Version evidence has a strictness order: the app-download link's build
+number is generated by core from `$CFG->version` (precise to the
+revision); `lib/upgrade.txt` headers are site self-reports; theme-cached
+links can lag. Rows above name which one they used.
 
-## SSO Driver Demand Map
+## SSO Drivers
 
-Only NTUST ships a driver today. The largest known SSO-login populations
-among Moodle schools, in maintainer-demand order:
-
-- 政大 NCCU
-- 成大 NCKU (browser login federated; local password dual-track confirmed
-  working)
-- 清大 NTHU eLearn
-- 陽交 NYCU E3 (same dual-track situation as NCKU)
-
-Vote with the
-[+1 my school](https://github.com/G36maid/moodle-mcp/issues/new?template=sso_driver_request.yml)
-template — the next driver is chosen by demand, not guesswork.
-
-If your school's login is a local Moodle form (no portal redirect), it
-needs no driver at all: `moodle-mcp auth` works today.
+Only NTUST ships a driver today, and it is the only verified
+no-local-password school so far. The schools often rumored to need
+drivers — 政大, 成大, 清大, 陽交 — all measured WS-open **with local login
+forms** above, so their password path should work; no driver is planned
+until a real account proves otherwise. If `auth` fails for your SSO
+school, the [+1 my school](https://github.com/G36maid/moodle-mcp/issues/new?template=sso_driver_request.yml)
+template is the demand signal that picks the next driver.
 
 ## Not Moodle?
 
-Roughly a third of Taiwanese schools run other platforms: TronClass
-(~33 schools), SunNet (~18), ee-class (~15). They expose no Moodle web
-service, so moodle-mcp does not and will not talk to them — other LMS
-platforms are out of scope until Moodle is won. Listed here only so
-"not in the table" has an explanation.
+The monitored list contains 31 TronClass hosts (淡江 iClass, 亞洲, 中山,
+彰師, …) and NTU's Canvas (COOL). They expose no Moodle web service, so
+moodle-mcp does not and will not talk to them; other LMS platforms are
+out of scope until Moodle is won. Listed only so "not in the table" has
+an explanation.
 
 ## Method & Evidence
 
-All data comes from public sources (login pages, version fingerprints in
-public JS bundles, documented endpoints); nothing here required or used
-credentials. Each verified row above reflects a live interaction run by a
-human with their own account. Corrections welcome — open an issue or PR.
+Reproduce any cell with:
+
+```sh
+curl -sL https://HOST/login/index.php | grep -o 'mobile?version=[0-9.]*'
+curl -s https://HOST/lib/upgrade.txt | grep -m1 '^=== '
+curl -s -X POST -d 'username=zzprobe&password=zzprobe&service=moodle_mobile_app' \
+  https://HOST/login/token.php
+```
+
+The probe never sent real credentials; `zzprobe` only ever fails. Hosts
+that timed out or blocked the probe network (NTUST, 國防大學, NTNU's
+moodle4, others) are recorded as unverified — absence of evidence, not
+evidence of absence. The raw probe log is retained by the maintainer;
+rerun the commands above to audit this page.
+
+## What's Next
+
+- Try `moodle-mcp auth` against your school — see
+  [Getting Started](./getting-started.md).
+- What the server does with your token: [Security & Authentication](./security.md).
+- Every tool available after login: [Tools](./tools.md).
