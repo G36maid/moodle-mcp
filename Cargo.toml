@@ -30,6 +30,8 @@ url = "2"
 base64 = "0.23"
 regex = "1"
 inquire = "0.9.4"
+clap = { version = "4", features = ["derive"] }
+dirs = "6"
 
 [dev-dependencies]
 wiremock = "0.6"
