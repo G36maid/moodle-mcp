@@ -6,6 +6,30 @@ follows [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+
+- `auth` stores the credential in a platform file (gh-style): dir 0700,
+  file 0600, atomic write — `serve` and the CLI read it automatically, so
+  client configs go secret-free (env vars still override; one set without
+  the other is a startup error, and `auth status`/`auth logout` inspect or
+  remove what's stored)
+- the binary is now also a CLI over the same tool functions: 20
+  subcommands (`get-schedule --days 14`, `fetch-file <url>`, …) with JSON
+  output, `--markdown` on the document tools, and the draft-first guard
+  kept mechanical — `submit-assignment` finalizes only with `--finalize`
+- `moodle-mcp init` installs the bundled agent skill (SKILL.md) into
+  `~/.claude/skills` / `~/.agents/skills`, and a test keeps the skill's
+  command map in lockstep with the real subcommands
+- docs: Taiwan Moodle compatibility page (verified-schools matrix, the
+  WS-available vs password-path distinction, SSO driver demand map) plus
+  an `sso_driver_request` issue template for "+1 my school"
+
+### Changed
+
+- `moodle-mcp auth` prints a masked token summary by default; the
+  ready-to-source `export` line moved behind `--output env` (the raw JSON
+  behind `--output json`) for scripted flows
+
 ## [0.2.1] - 2026-10-20
 
 ### Added
