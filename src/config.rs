@@ -72,6 +72,46 @@ pub fn normalize_site_url(raw: &str, allow_http: bool) -> Result<String, String>
     Ok(with_scheme)
 }
 
+/// Decide where the (url, token) pair comes from. Pure so the precedence
+/// table is unit-testable without touching the process environment (env
+/// mutation is unsafe in edition 2024 and races parallel tests).
+fn resolve_source(
+    env_url: Option<String>,
+    env_token: Option<String>,
+    credential_file: Option<&std::path::Path>,
+) -> Result<(String, String), String> {
+    match (env_url, env_token) {
+        (Some(u), Some(t)) => Ok((u, t)),
+        (None, None) => {
+            let path = match credential_file {
+                Some(p) => p.to_path_buf(),
+                None => crate::credentials::credentials_path()?,
+            };
+            match crate::credentials::load_from(&path)? {
+                Some(c) => Ok((c.url, c.token)),
+                None => Err(format!(
+                    "no credentials found — run `moodle-mcp auth` once to store them in {}, \
+                     or set both MOODLE_URL and MOODLE_TOKEN",
+                    path.display()
+                )),
+            }
+        }
+        // A token is site-bound: mixing one source's URL with the other's
+        // token would only surface later as a baffling invalidtoken error —
+        // refuse the half-configured state at startup instead.
+        (Some(_), None) => Err(
+            "MOODLE_URL is set but MOODLE_TOKEN is not — set both, or unset both to use the \
+             credential stored by `moodle-mcp auth`"
+                .into(),
+        ),
+        (None, Some(_)) => Err(
+            "MOODLE_TOKEN is set but MOODLE_URL is not — set both, or unset both to use the \
+             credential stored by `moodle-mcp auth`"
+                .into(),
+        ),
+    }
+}
+
 /// Parse MOODLE_TIMEOUT_SECS: a typo must fail startup, not silently
 /// become the default — the same rule the boolean switches follow.
 fn parse_timeout_secs(raw: &str) -> Result<u64, String> {
@@ -88,9 +128,40 @@ fn parse_timeout_secs(raw: &str) -> Result<u64, String> {
 }
 
 impl Config {
+    /// Resolution order (the `gh` / `GH_TOKEN` model): both env vars set →
+    /// env wins entirely; neither → the credential file `moodle-mcp auth`
+    /// wrote; exactly one set → error (a token is site-bound — mixing a
+    /// file token with an env URL would produce a confusing invalidtoken);
+    /// no file either → plain-language error pointing at `moodle-mcp auth`.
+    pub fn load() -> Result<Self, String> {
+        Self::load_from_file(None)
+    }
+
+    /// [`Config::load`] with an explicit credential-file path (tests); `None`
+    /// uses the platform default.
+    pub fn load_from_file(credential_file: Option<&std::path::Path>) -> Result<Self, String> {
+        let env_url = std::env::var("MOODLE_URL")
+            .ok()
+            .filter(|v| !v.trim().is_empty());
+        let env_token = std::env::var("MOODLE_TOKEN")
+            .ok()
+            .filter(|v| !v.trim().is_empty());
+        let (raw_url, token) = resolve_source(env_url, env_token, credential_file)?;
+        Self::from_parts(&raw_url, token)
+    }
+
+    /// Environment-only construction (the pre-credential-file behaviour):
+    /// both vars are required.
     pub fn from_env() -> Result<Self, String> {
         let raw_url = std::env::var("MOODLE_URL")
             .map_err(|_| "MOODLE_URL is required (e.g. https://moodle.example.com)".to_string())?;
+        let token = std::env::var("MOODLE_TOKEN")
+            .map_err(|_| "MOODLE_TOKEN is required (Moodle web service token)".to_string())?;
+        Self::from_parts(&raw_url, token)
+    }
+
+    /// Shared validation pipeline for a (url, token) pair from any source.
+    fn from_parts(raw_url: &str, token: String) -> Result<Self, String> {
         // Plain http is rejected here (not just warned about): the token — and
         // on `auth`, the password — would otherwise travel in cleartext.
         // Loopback hosts are exempt so local Docker test instances work
@@ -99,10 +170,8 @@ impl Config {
             Ok(v) => parse_bool_flag("MOODLE_ALLOW_HTTP", &v)?,
             Err(_) => false,
         };
-        let base_url =
-            normalize_site_url(&raw_url, allow_http).map_err(|e| format!("MOODLE_URL: {e}"))?;
-        let token = std::env::var("MOODLE_TOKEN")
-            .map_err(|_| "MOODLE_TOKEN is required (Moodle web service token)".to_string())?;
+        let base_url = normalize_site_url(raw_url, allow_http)
+            .map_err(|e| format!("invalid site URL: {e}"))?;
         let timeout_secs = match std::env::var("MOODLE_TIMEOUT_SECS") {
             Ok(v) => parse_timeout_secs(&v)?,
             Err(_) => 60,
@@ -161,6 +230,94 @@ impl Config {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use serde_json::json;
+
+    fn tmp_credential_file(name: &str, body: Option<serde_json::Value>) -> std::path::PathBuf {
+        let dir =
+            std::env::temp_dir().join(format!("moodle-mcp-cfg-{name}-{}", std::process::id()));
+        std::fs::remove_dir_all(&dir).ok();
+        let path = dir.join("credentials.json");
+        if let Some(body) = body {
+            std::fs::create_dir_all(&dir).unwrap();
+            std::fs::write(&path, body.to_string()).unwrap();
+        }
+        path
+    }
+
+    #[test]
+    fn env_pair_wins_over_the_credential_file() {
+        let path = tmp_credential_file(
+            "envwins",
+            Some(
+                json!({"url": "https://file.example.com", "token": "filetok",
+                        "service": "moodle_mobile_app", "obtained_at": "2026-01-01T00:00:00Z"}),
+            ),
+        );
+        let (url, token) = resolve_source(
+            Some("https://env.example.com".into()),
+            Some("envtok".into()),
+            Some(&path),
+        )
+        .unwrap();
+        assert_eq!(
+            (url.as_str(), token.as_str()),
+            ("https://env.example.com", "envtok")
+        );
+        std::fs::remove_dir_all(path.parent().unwrap()).ok();
+    }
+
+    #[test]
+    fn no_env_falls_back_to_the_credential_file() {
+        let path = tmp_credential_file(
+            "filefallback",
+            Some(
+                json!({"url": "https://moodle.example.com", "token": "filetok",
+                        "service": "moodle_mobile_app", "obtained_at": "2026-01-01T00:00:00Z"}),
+            ),
+        );
+        let (url, token) = resolve_source(None, None, Some(&path)).unwrap();
+        assert_eq!(
+            (url.as_str(), token.as_str()),
+            ("https://moodle.example.com", "filetok")
+        );
+        std::fs::remove_dir_all(path.parent().unwrap()).ok();
+    }
+
+    #[test]
+    fn half_set_env_is_refused_with_a_fix() {
+        let path = tmp_credential_file("halfset", None);
+        for (u, t) in [
+            (Some("https://x.example.com".to_string()), None),
+            (None, Some("tok".to_string())),
+        ] {
+            let err = resolve_source(u, t, Some(&path)).unwrap_err();
+            assert!(err.contains("set both"), "must suggest the fix: {err}");
+            assert!(err.contains("moodle-mcp auth"), "must point at auth: {err}");
+        }
+    }
+
+    #[test]
+    fn nothing_anywhere_names_the_fix() {
+        let path = tmp_credential_file("nothing", None);
+        let err = resolve_source(None, None, Some(&path)).unwrap_err();
+        assert!(
+            err.contains("no credentials found"),
+            "must say what's wrong: {err}"
+        );
+        assert!(err.contains("moodle-mcp auth"), "must point at auth: {err}");
+        assert!(err.contains(path.display().to_string().as_str()));
+    }
+
+    #[test]
+    fn corrupt_credential_file_fails_visibly() {
+        let path = tmp_credential_file("corrupt", Some(json!("not an object")));
+        let err = resolve_source(None, None, Some(&path)).unwrap_err();
+        assert!(
+            err.contains("not valid"),
+            "must explain the file is broken: {err}"
+        );
+        std::fs::remove_dir_all(path.parent().unwrap()).ok();
+    }
 
     #[test]
     fn schemeless_defaults_to_https() {
