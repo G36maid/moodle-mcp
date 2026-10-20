@@ -1,10 +1,54 @@
 # Configuration
 
-moodle-mcp is configured entirely through environment variables set on the
-server process — there is no config file. Every MCP client lets you set
-environment variables in its server definition.
+moodle-mcp needs exactly one thing configured: the Moodle site and token
+(its _credential_). The credential comes either from environment
+variables on the server process or from the file `moodle-mcp auth` writes
+— every other option is an environment variable.
+
+## Credentials: Environment or Stored File
+
+`moodle-mcp auth` (run once, interactive) stores the credential under the
+platform data directory and both the MCP server and every CLI subcommand
+pick it up automatically — client configs need no secrets at all:
+
+| Platform | File                                                        |
+| -------- | ----------------------------------------------------------- |
+| Linux    | `~/.local/share/moodle-mcp/credentials.json`                |
+| macOS    | `~/Library/Application Support/moodle-mcp/credentials.json` |
+| Windows  | `%APPDATA%\moodle-mcp\credentials.json`                     |
+
+The file holds `{url, token, service, obtained_at}`, is written `0600`
+inside a `0700` directory, and its token value is never printed back —
+`moodle-mcp auth status` shows the site, your name, and the token age
+with a masked tail only.
+
+Environment variables override the file — the same order `gh` uses for
+`GH_TOKEN`:
+
+1. **Both `MOODLE_URL` and `MOODLE_TOKEN` set** — env wins entirely
+   (CI, containers, multi-account setups)
+2. **Neither set** — the stored credential file
+3. **Exactly one set** — startup fails with a message: a token is
+   site-bound, and mixing one source's URL with the other's token would
+   only surface later as a baffling `invalidtoken` error
+4. **No file either** — startup fails with `no credentials found — run
+moodle-mcp auth`
+
+Credential commands:
+
+```sh
+moodle-mcp auth           # interactive login; stores the credential (alias: auth login)
+moodle-mcp auth status    # site, user, token age — verifies against the site
+moodle-mcp auth logout    # delete the stored credential
+```
+
+`auth` accepts `--url`, `--username`, `--password`, `--service` and
+`--allow-http` flags for non-interactive use, and `--output env|json`
+for scripting (the default output masks the token).
 
 ## Required Variables
+
+Only required when no credential file exists (see above):
 
 | Variable       | Description                                                        |
 | -------------- | ------------------------------------------------------------------ |
@@ -15,8 +59,8 @@ environment variables in its server definition.
 
 | Variable                      | Required | Default                | Description                                                                                                                  |
 | ----------------------------- | :------: | ---------------------- | ---------------------------------------------------------------------------------------------------------------------------- |
-| `MOODLE_URL`                  |    ✔    | —                      | Site base URL, no trailing slash                                                                                             |
-| `MOODLE_TOKEN`                |    ✔    | —                      | Web service token                                                                                                            |
+| `MOODLE_URL`                  |   ✔\*   | —                      | Site base URL, no trailing slash (\* or the stored credential file)                                                          |
+| `MOODLE_TOKEN`                |   ✔\*   | —                      | Web service token (as above)                                                                                                 |
 | `MOODLE_TIMEOUT_SECS`         |    —     | `60`                   | Per-request timeout; also bounds the startup timezone lookup                                                                 |
 | `MOODLE_TIMEZONE`             |    —     | auto / `UTC`           | IANA name (`Asia/Taipei`) for rendering timestamps. The default detects the zone Moodle uses for you and falls back to `UTC` |
 | `MOODLE_ALLOW_EXTERNAL_FETCH` |    —     | off                    | Lets `fetch_file`/`download_file` fetch URLs outside the configured site (off: only same-site Moodle file URLs)              |
@@ -83,20 +127,23 @@ detection.
 
 ## Example: Read-Only Server for Claude Code
 
+With a stored credential the config carries no secrets — flags only:
+
 ```json
 {
   "mcpServers": {
     "moodle": {
       "command": "/path/to/moodle-mcp",
       "env": {
-        "MOODLE_URL": "https://moodle.example.com",
-        "MOODLE_TOKEN": "your-token",
         "MOODLE_READ_ONLY": "true"
       }
     }
   }
 }
 ```
+
+Add `MOODLE_URL`/`MOODLE_TOKEN` to the env block instead of the file when
+you prefer env (CI, containers, a second account) — env always wins.
 
 ## Example: Codex
 
@@ -107,8 +154,9 @@ trusted project:
 ```toml
 [mcp_servers.moodle]
 command = "/path/to/moodle-mcp"
-env = { "MOODLE_URL" = "https://moodle.example.com", "MOODLE_TOKEN" = "your-token" }
 ```
+
+````
 
 ## Example: OpenCode
 
@@ -119,15 +167,11 @@ env = { "MOODLE_URL" = "https://moodle.example.com", "MOODLE_TOKEN" = "your-toke
   "mcp": {
     "moodle": {
       "type": "local",
-      "command": ["/path/to/moodle-mcp"],
-      "environment": {
-        "MOODLE_URL": "https://moodle.example.com",
-        "MOODLE_TOKEN": "your-token"
-      }
+      "command": ["/path/to/moodle-mcp"]
     }
   }
 }
-```
+````
 
 ## Example: pi
 
@@ -137,11 +181,7 @@ env = { "MOODLE_URL" = "https://moodle.example.com", "MOODLE_TOKEN" = "your-toke
 {
   "mcpServers": {
     "moodle": {
-      "command": "/path/to/moodle-mcp",
-      "env": {
-        "MOODLE_URL": "https://moodle.example.com",
-        "MOODLE_TOKEN": "your-token"
-      }
+      "command": "/path/to/moodle-mcp"
     }
   }
 }
@@ -150,15 +190,12 @@ env = { "MOODLE_URL" = "https://moodle.example.com", "MOODLE_TOKEN" = "your-toke
 Or register it from the terminal:
 
 ```sh
-pi mcp add moodle \
-  --env MOODLE_URL=https://moodle.example.com \
-  --env MOODLE_TOKEN=your-token \
-  -- /path/to/moodle-mcp
+pi mcp add moodle -- /path/to/moodle-mcp
 ```
 
 The command writes the user-level config by default; add `-l` to write the
 project file instead. Run `/reload` inside pi after editing either file
 outside a session.
 
-> **Note:** `.pi/mcp.json` is gitignored by convention because it holds a
-> real token — never commit tokens.
+> **Note:** a config that does carry `MOODLE_TOKEN` (the env path) must
+> stay out of version control — never commit tokens.

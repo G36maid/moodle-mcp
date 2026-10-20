@@ -75,18 +75,23 @@ Every install option is on the [Installation](./installation.md) page.
 
 Moodle apps don't send your password with every request — they log in once
 and receive a personal key (a _token_), the same way Moodle's mobile app
-works. The included `auth` command does this login for you:
+works. The included `auth` command does this login for you and stores the
+result on this machine:
 
 ```sh
 moodle-mcp auth
 # Moodle URL (e.g. https://moodle.example.com): https://moodle.example.com
 # Username: yourname
 # Password: ********
-# → export MOODLE_URL='https://moodle.example.com' MOODLE_TOKEN='…'
+# Token obtained (moodle_mobile_app).
+# Stored in /home/you/.local/share/moodle-mcp/credentials.json
+#   site  https://moodle.example.com
+#   token ****abcd
 ```
 
-Keep the two values it prints (`MOODLE_URL` and `MOODLE_TOKEN`) — you'll
-paste them in the next step.
+That's the whole setup — the server and every later command reads the
+stored credential automatically. The token is shown masked on purpose;
+`moodle-mcp auth status` re-checks it any time.
 
 > **Tip:** Schools with a maintained SSO driver (see
 > [Security & Authentication](./security.md)) get their portal replayed
@@ -96,14 +101,11 @@ paste them in the next step.
 
 ## Step 3: Add It to Your Assistant
 
-Tell your assistant where the program lives and which Moodle to use. For
-Claude Code, one command does it:
+Tell your assistant where the program lives — no tokens in the config, it
+reads the stored credential. For Claude Code, one command does it:
 
 ```sh
-claude mcp add moodle \
-  --env MOODLE_URL=https://moodle.example.com \
-  --env MOODLE_TOKEN=your-token \
-  -- /path/to/moodle-mcp
+claude mcp add moodle -- /path/to/moodle-mcp
 ```
 
 Or add it to your project's `.mcp.json`:
@@ -112,18 +114,16 @@ Or add it to your project's `.mcp.json`:
 {
   "mcpServers": {
     "moodle": {
-      "command": "/path/to/moodle-mcp",
-      "env": {
-        "MOODLE_URL": "https://moodle.example.com",
-        "MOODLE_TOKEN": "your-token"
-      }
+      "command": "/path/to/moodle-mcp"
     }
   }
 }
 ```
 
-Use the full path to the program from step 1, and paste the URL and token
-from step 2.
+The config is now secret-free — safe to commit and share. (Prefer
+environment variables for CI or a second account? `MOODLE_URL` and
+`MOODLE_TOKEN` still work and override the file; snippets on the
+[Configuration](./configuration.md) page.)
 
 Any other MCP client takes the same two values in its own config format:
 Codex uses `~/.codex/config.toml`, OpenCode uses `opencode.json`, and pi
@@ -169,7 +169,8 @@ full list.
   password; ask your administrator — details in
   [Security & Authentication](./security.md).
 - **The assistant reports "unauthorized"** — the token is wrong or was
-  revoked. Run `moodle-mcp auth` again and update the config.
+  revoked. Run `moodle-mcp auth` again; the stored credential refreshes
+  and the config needs no edit.
 
 ## What's Next
 

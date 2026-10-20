@@ -80,9 +80,15 @@ finish while stalled connections still die.
 
 ## Token Hygiene
 
-- Never commit the token. Keep it in the client's env block, and keep
-  token-bearing config files out of version control. This repository
-  gitignores every client's project config for exactly that reason:
+- Prefer the stored credential over env vars in configs: `moodle-mcp auth`
+  writes it once, `0600` in a `0700` directory under your platform data
+  dir, and client configs stay secret-free (safe to commit and share).
+  `auth status` never prints the token — only a masked tail — and
+  `auth logout` deletes it.
+- If you do use `MOODLE_TOKEN` (CI, containers, a second account), never
+  commit it. Keep it in the client's env block, and keep token-bearing
+  config files out of version control. This repository gitignores every
+  client's project config for exactly that reason:
 
   - **Claude Code** — `.mcp.json` (matched by the `*mcp.json` rule)
   - **Codex** — `.codex/` (the user-level `~/.codex/config.toml` already

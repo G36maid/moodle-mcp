@@ -65,17 +65,22 @@ service (most do — see
 # 1. Install
 cargo install moodle-mcp        # or a prebuilt binary / one-click .mcpb — no Rust needed
 
-# 2. Log in once — prints MOODLE_URL and MOODLE_TOKEN
+# 2. Log in once — stores the credential; nothing to paste anywhere
 moodle-mcp auth
 
 # 3. Connect your client (Claude Code shown; Codex/OpenCode/pi below)
-claude mcp add moodle \
-  --env MOODLE_URL=https://moodle.example.com \
-  --env MOODLE_TOKEN=your-token \
-  -- /path/to/moodle-mcp
+claude mcp add moodle -- /path/to/moodle-mcp
 
 # 4. Open a chat and ask:
 #    "What's due in the next two weeks? Plan my studying around it."
+```
+
+The same binary is also a CLI over the same tools — for shell-driven
+agents, cron jobs, and pipes:
+
+```bash
+moodle-mcp get-schedule --days 14 | jq '.events[] | .name'
+moodle-mcp init        # install the agent skill (SKILL.md) for CLI-aware agents
 ```
 
 Or paste this into your agent and let it do every step (it will open
