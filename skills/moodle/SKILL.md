@@ -50,6 +50,8 @@ comes from here) → per-item tools.
 | send_message        | send-message --user-id N "text" |
 | create_forum_discussion | create-forum-discussion --forum-id N --subject S --message M |
 | reply_to_discussion | reply-to-discussion --post-id N --subject S --message M |
+| list_ws_functions   | list-ws-functions --query KEYWORD (needs MOODLE_ENABLE_WS_FUNCTION=true) |
+| call_ws_function    | call-ws-function --wsfunction NAME --params '<json>' (needs MOODLE_ENABLE_WS_FUNCTION=true) |
 
 ## Output
 

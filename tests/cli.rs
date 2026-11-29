@@ -99,3 +99,29 @@ fn skill_lists_every_tool_subcommand() {
         );
     }
 }
+
+#[test]
+fn escape_hatch_subcommands_map_to_config_names() {
+    // The policy gate matches tool_name() against MOODLE_DISABLE_TOOLS and
+    // the built-in sets — a mapping typo would gate the wrong tool.
+    for (args, name) in [
+        (
+            vec!["list-ws-functions", "--query", "forum"],
+            "list_ws_functions",
+        ),
+        (
+            vec![
+                "call-ws-function",
+                "--wsfunction",
+                "core_webservice_get_site_info",
+            ],
+            "call_ws_function",
+        ),
+    ] {
+        assert_eq!(
+            moodle_mcp::cli::tool_name(&parse(&args)),
+            Some(name),
+            "{args:?} maps to the wrong tool name"
+        );
+    }
+}

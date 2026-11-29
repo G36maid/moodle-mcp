@@ -27,7 +27,10 @@ use crate::client::MoodleClient;
 use crate::config::Config;
 use crate::error::MoodleError;
 use crate::session::SessionContext;
-use crate::tools::{assignments, courses, files, forums, grades, messaging, quizzes, users};
+use crate::tools::{ESCAPE_HATCH_TOOLS, READ_ONLY_DISABLED_TOOLS};
+use crate::tools::{
+    assignments, courses, files, forums, grades, messaging, quizzes, raw, site, users,
+};
 
 #[derive(Parser)]
 #[command(
@@ -253,6 +256,23 @@ pub enum Command {
         #[arg(long)]
         item_id: Option<i64>,
     },
+
+    /// Search the raw web-service functions this token may call (case-insensitive substring) — escape-hatch discovery; requires MOODLE_ENABLE_WS_FUNCTION=true
+    ListWsFunctions {
+        /// Substring to match against function names (e.g. forum, assign); omitting it prints the usage hint instead
+        #[arg(long)]
+        query: Option<String>,
+    },
+
+    /// Call any Moodle web-service function by name with free-form JSON parameters — advanced escape hatch; requires MOODLE_ENABLE_WS_FUNCTION=true, and destructive functions take effect immediately
+    CallWsFunction {
+        /// The wsfunction name (from list-ws-functions)
+        #[arg(long)]
+        wsfunction: String,
+        /// Parameters as a JSON object; nested arrays/objects are flattened to Moodle's PHP bracket notation
+        #[arg(long)]
+        params: Option<String>,
+    },
 }
 
 #[derive(Subcommand)]
@@ -326,6 +346,37 @@ async fn run_tool(tool: Command) -> Result<(), Box<dyn std::error::Error>> {
             std::process::exit(2);
         }
     };
+    // Same policy as the MCP tool router (new_with_policy): global settings
+    // decide capability on both frontends, so the CLI never widens what the
+    // config hides.
+    if let Some(name) = tool_name(&tool) {
+        let mut disabled: Vec<(String, &str)> = cfg
+            .disabled_tools
+            .iter()
+            .map(|t| (t.clone(), "MOODLE_DISABLE_TOOLS"))
+            .collect();
+        if cfg.read_only {
+            disabled.extend(
+                READ_ONLY_DISABLED_TOOLS
+                    .iter()
+                    .map(|t| (t.to_string(), "read-only mode (MOODLE_READ_ONLY=true)")),
+            );
+        }
+        if !cfg.enable_ws_function {
+            disabled.extend(ESCAPE_HATCH_TOOLS.iter().map(|t| {
+                (
+                    t.to_string(),
+                    "escape hatch off — set MOODLE_ENABLE_WS_FUNCTION=true",
+                )
+            }));
+        }
+        if let Some((_, why)) = disabled.iter().find(|(t, _)| t == name) {
+            eprintln!(
+                "moodle-mcp: `{name}` is disabled by configuration ({why}) — change the setting to use it"
+            );
+            std::process::exit(2);
+        }
+    }
     let client = match MoodleClient::new(cfg.clone()) {
         Ok(c) => Arc::new(c),
         Err(e) => {
@@ -359,6 +410,37 @@ async fn run_tool(tool: Command) -> Result<(), Box<dyn std::error::Error>> {
     }
 }
 
+/// The snake_case MCP tool name a subcommand dispatches to. `serve`, `auth`
+/// and `init` are commands, not tools, so they return `None` and never hit
+/// the policy gate. Pub for the parse-level drift tests.
+pub fn tool_name(tool: &Command) -> Option<&'static str> {
+    Some(match tool {
+        Command::Serve | Command::Auth { .. } | Command::Init { .. } => return None,
+        Command::Whoami => "whoami",
+        Command::ListCourses { .. } => "list_courses",
+        Command::GetCourseOverview { .. } => "get_course_overview",
+        Command::GetSchedule { .. } => "get_schedule",
+        Command::GetAssignment { .. } => "get_assignment",
+        Command::SubmitAssignment { .. } => "submit_assignment",
+        Command::GetGrades { .. } => "get_grades",
+        Command::GetNotifications { .. } => "get_notifications",
+        Command::GetConversations { .. } => "get_conversations",
+        Command::SendMessage { .. } => "send_message",
+        Command::GetForumDiscussions { .. } => "get_forum_discussions",
+        Command::GetDiscussionPosts { .. } => "get_discussion_posts",
+        Command::CreateForumDiscussion { .. } => "create_forum_discussion",
+        Command::ReplyToDiscussion { .. } => "reply_to_discussion",
+        Command::GetQuizAttempts { .. } => "get_quiz_attempts",
+        Command::GetUser { .. } => "get_user",
+        Command::SearchUsers { .. } => "search_users",
+        Command::FetchFile { .. } => "fetch_file",
+        Command::DownloadFile { .. } => "download_file",
+        Command::UploadFile { .. } => "upload_file",
+        Command::ListWsFunctions { .. } => "list_ws_functions",
+        Command::CallWsFunction { .. } => "call_ws_function",
+    })
+}
+
 /// Document commands whose `--markdown` mode prints the document text
 /// instead of JSON (the result Value is the string itself in that case).
 fn wants_markdown(tool: &Command) -> bool {
@@ -386,6 +468,7 @@ async fn dispatch(client: &Arc<MoodleClient>, tool: Command) -> Result<Value, Mo
             let ctx = ctx!();
             let mut v = crate::tools::site::whoami_shape(ctx.raw());
             v["timezone"] = json!(crate::util::timezone().name());
+            v["read_only"] = json!(Config::load().map(|c| c.read_only).unwrap_or(false));
             v["mcp_version"] = json!(env!("CARGO_PKG_VERSION"));
             Ok(v)
         }
@@ -588,6 +671,30 @@ async fn dispatch(client: &Arc<MoodleClient>, tool: Command) -> Result<Value, Mo
         } => {
             let item_id = item_id.unwrap_or_else(crate::util::unique_item_id);
             files::upload_file_from_path(client, &path, filename.as_deref(), item_id).await
+        }
+        ListWsFunctions { query } => {
+            let ctx = ctx!();
+            let allowed = ctx.allowed_functions();
+            // An empty query reaches the domain function's own usage hint —
+            // the same guidance the MCP tool gives.
+            site::list_ws_functions(&allowed, query.as_deref().unwrap_or(""))
+        }
+        CallWsFunction { wsfunction, params } => {
+            let ctx = ctx!();
+            let allowed = ctx.allowed_functions();
+            let params = match params.as_deref() {
+                None | Some("") => serde_json::json!({}),
+                Some(s) => match serde_json::from_str::<Value>(s) {
+                    Ok(v) if v.is_object() => v,
+                    _ => {
+                        return Err(MoodleError::Config(
+                            "--params must be a JSON object — e.g. --params '{\"userid\": 2}'"
+                                .into(),
+                        ));
+                    }
+                },
+            };
+            raw::call_ws_function(client, &wsfunction, &params, &allowed).await
         }
     }
 }

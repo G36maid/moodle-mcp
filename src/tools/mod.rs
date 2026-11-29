@@ -252,7 +252,7 @@ pub(crate) const READ_ONLY_DISABLED_TOOLS: &[&str] = &[
 /// functions the agent cannot then call is a dead end, not a safety
 /// feature (the list is read-only, so MOODLE_READ_ONLY does not need to
 /// hide it when the hatch is opted in).
-const ESCAPE_HATCH_TOOLS: &[&str] = &["call_ws_function", "list_ws_functions"];
+pub(crate) const ESCAPE_HATCH_TOOLS: &[&str] = &["call_ws_function", "list_ws_functions"];
 
 impl MoodleMcp {
     /// Cached `core_webservice_get_site_info` payload (identity, functions,

@@ -19,8 +19,13 @@ fields that 4.x/5.x include.
 Every tool here is also a CLI subcommand with the same name (hyphens
 instead of underscores — `get_schedule` → `moodle-mcp get-schedule`),
 reading the same stored credential; use whichever surface your context
-makes natural. The write stance is identical on both: WRITE operations
-act as the token owner.
+makes natural. The same global settings govern both surfaces:
+`MOODLE_READ_ONLY`, `MOODLE_ENABLE_WS_FUNCTION` and `MOODLE_DISABLE_TOOLS`
+restrict the CLI exactly as they restrict this tool list, and a refused
+subcommand names the setting to change. The CLI adds three non-tool
+commands — `serve` (the default; what MCP clients launch), `auth` and
+`init` — and its `whoami` additionally reports `read_only`. The write
+stance is identical on both: WRITE operations act as the token owner.
 
 Each tool is either read-only or a write. Write tools act **as the token
 owner** — the server's instructions tell the agent to confirm with you

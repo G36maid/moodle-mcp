@@ -67,7 +67,7 @@ waiting for a client, which is expected. Use the CLI surface to confirm
 the binary is on your PATH instead:
 
 ```sh
-moodle-mcp --help          # version, subcommands (serve · auth · init · 20 tools)
+moodle-mcp --help          # version, subcommands (serve · auth · init · 22 tools)
 moodle-mcp auth status     # credential state once you've logged in
 ```
 

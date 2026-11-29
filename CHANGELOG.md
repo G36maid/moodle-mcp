@@ -13,10 +13,14 @@ follows [Semantic Versioning](https://semver.org/).
   client configs go secret-free (env vars still override; one set without
   the other is a startup error, and `auth status`/`auth logout` inspect or
   remove what's stored)
-- the binary is now also a CLI over the same tool functions: 20
+- the binary is now also a CLI over the same tool functions: 22
   subcommands (`get-schedule --days 14`, `fetch-file <url>`, …) with JSON
   output, `--markdown` on the document tools, and the draft-first guard
   kept mechanical — `submit-assignment` finalizes only with `--finalize`
+- both frontends now enforce the same global policy: `MOODLE_READ_ONLY`,
+  `MOODLE_ENABLE_WS_FUNCTION` and `MOODLE_DISABLE_TOOLS` apply to CLI
+  subcommands exactly as to the MCP tool router, and a refused subcommand
+  names the setting that disabled it
 - `moodle-mcp init` installs the bundled agent skill (SKILL.md) into
   `~/.claude/skills` / `~/.agents/skills`, and a test keeps the skill's
   command map in lockstep with the real subcommands
