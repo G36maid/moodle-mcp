@@ -1608,7 +1608,7 @@ dependencies = [
 
 [[package]]
 name = "moodle-mcp"
-version = "0.3.0"
+version = "0.3.1"
 dependencies = [
  "anydoc",
  "base64 0.23.1",

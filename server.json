@@ -2,7 +2,7 @@
   "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
   "name": "io.github.G36maid/moodle-mcp",
   "description": "Moodle LMS for LLM agents — courses, assignments, files, submissions in one static binary.",
-  "version": "0.3.0",
+  "version": "0.3.1",
   "website": "https://moodle.ntnu.cc",
   "repository": {
     "url": "https://github.com/G36maid/moodle-mcp",
@@ -16,7 +16,7 @@
     {
       "registryType": "cargo",
       "identifier": "moodle-mcp",
-      "version": "0.3.0",
+      "version": "0.3.1",
       "registryBaseUrl": "https://crates.io",
       "transport": { "type": "stdio" },
       "environmentVariables": [
