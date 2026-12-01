@@ -108,12 +108,10 @@ pub fn store(creds: &StoredCredentials) -> Result<PathBuf, String> {
 
 fn store_to(path: &Path, creds: &StoredCredentials) -> Result<(), String> {
     use std::io::Write;
-    use std::os::unix::fs::PermissionsExt;
 
     let dir = path.parent().expect("credential path has a parent");
     std::fs::create_dir_all(dir).map_err(|e| format!("cannot create {}: {e}", dir.display()))?;
-    std::fs::set_permissions(dir, std::fs::Permissions::from_mode(0o700))
-        .map_err(|e| format!("cannot restrict {}: {e}", dir.display()))?;
+    restrict(dir, 0o700)?;
 
     let body = serde_json::to_string_pretty(creds)
         .map_err(|e| format!("cannot serialize the credential: {e}"))?;
@@ -122,8 +120,7 @@ fn store_to(path: &Path, creds: &StoredCredentials) -> Result<(), String> {
         std::fs::File::create(&tmp).map_err(|e| format!("cannot create {}: {e}", tmp.display()))?;
     f.write_all(body.as_bytes())
         .map_err(|e| format!("cannot write {}: {e}", tmp.display()))?;
-    std::fs::set_permissions(&tmp, std::fs::Permissions::from_mode(0o600))
-        .map_err(|e| format!("cannot restrict {}: {e}", tmp.display()))?;
+    restrict(&tmp, 0o600)?;
     std::fs::rename(&tmp, path).map_err(|e| {
         format!(
             "cannot finalize {}: {e} — the credential was not stored",
@@ -131,6 +128,26 @@ fn store_to(path: &Path, creds: &StoredCredentials) -> Result<(), String> {
         )
     })?;
     Ok(())
+}
+
+/// Lock a credential path down before it is used. Unix has real modes; on
+/// Windows the user profile root is already private to the account, so the
+/// defaults are accepted — there is no mode call to make.
+#[cfg(unix)]
+fn restrict(path: &Path, mode: u32) -> Result<(), String> {
+    use std::os::unix::fs::PermissionsExt;
+    std::fs::set_permissions(path, std::fs::Permissions::from_mode(mode))
+        .map_err(|e| format!("cannot restrict {}: {e}", path.display()))
+}
+
+#[cfg(windows)]
+fn restrict(path: &Path, _mode: u32) -> Result<(), String> {
+    // The credential lives under the user profile (usually %APPDATA%), which
+    // grants access only to the account and administrators; DACL surgery
+    // would need the windows crate for no practical gain.
+    std::fs::metadata(path)
+        .map(|_| ())
+        .map_err(|e| format!("cannot stat {}: {e}", path.display()))
 }
 
 /// Delete the credential file. Returns whether a file existed.
@@ -229,6 +246,7 @@ mod tests {
     }
 
     #[test]
+    #[cfg(unix)]
     fn store_is_atomic_and_restricted() {
         use std::os::unix::fs::PermissionsExt;
 
@@ -244,6 +262,18 @@ mod tests {
         assert_eq!(file_mode & 0o777, 0o600, "credential file must be 0600");
         assert_eq!(dir_mode & 0o777, 0o700, "credential dir must be 0700");
         // No tmp leftovers.
+        assert!(!path.with_extension("json.tmp").exists());
+        std::fs::remove_dir_all(&dir).ok();
+    }
+
+    #[test]
+    #[cfg(windows)]
+    fn store_is_atomic() {
+        let dir = tmp_dir("perms");
+        let path = path_in(&dir);
+        let creds = StoredCredentials::new("https://m".into(), "t".into(), "s".into());
+        store_to(&path, &creds).unwrap();
+        // No tmp leftovers; privacy comes from the user profile root.
         assert!(!path.with_extension("json.tmp").exists());
         std::fs::remove_dir_all(&dir).ok();
     }
