@@ -543,6 +543,46 @@ async fn upload_reports_per_file_error_records() {
     std::fs::remove_file(&tmp).ok();
 }
 
+/// upload.php's third failure shape: a bare {error, errorcode} object with
+/// no `exception` key and no array wrapper — the response a concurrent
+/// duplicate upload loses the race with (storedfilenotcreated). It must
+/// surface with the real cause, not "no file records".
+#[tokio::test]
+async fn upload_maps_bare_error_object_shape() {
+    let server = MockServer::start().await;
+    Mock::given(method("POST"))
+        .and(path("/webservice/upload.php"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+            "error": "不能建立檔案\"817788/user/draft/424242428/raceraw.txt\"",
+            "errorcode": "storedfilenotcreated",
+            "stacktrace": null,
+            "debuginfo": null
+        })))
+        .mount(&server)
+        .await;
+    expect_no_other_calls().mount(&server).await;
+
+    let tmp = std::env::temp_dir().join(format!("moodle-mcp-uplrace-{}.txt", std::process::id()));
+    std::fs::write(&tmp, b"race data").unwrap();
+    let client = client_for(&server).await;
+    let err = moodle_mcp::tools::files::upload_file_from_path(
+        &client,
+        tmp.to_str().unwrap(),
+        Some("raceraw.txt"),
+        424242428,
+    )
+    .await
+    .expect_err("bare error object must fail the upload");
+    match &err {
+        MoodleError::Api { errorcode, .. } => assert_eq!(errorcode, "storedfilenotcreated"),
+        other => panic!("expected Api error, got {other:?}"),
+    }
+    let msg = err.to_tool_message();
+    assert!(msg.contains("storedfilenotcreated"), "{msg}");
+    assert!(msg.contains("could not store"), "{msg}");
+    std::fs::remove_file(&tmp).ok();
+}
+
 /// Successful upload records pass through unchanged.
 #[tokio::test]
 async fn upload_success_records_still_report_item_id() {
