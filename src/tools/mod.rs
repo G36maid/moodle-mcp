@@ -38,110 +38,105 @@ pub struct Empty {}
 
 #[derive(Deserialize, schemars::JsonSchema)]
 pub struct ListCoursesParams {
-    /// Filter courses by name (case-insensitive substring); omit for all
+    /// Case-insensitive course name filter
     search: Option<String>,
 }
 
 #[derive(Deserialize, schemars::JsonSchema)]
 pub struct CourseOverviewParams {
-    /// The Moodle course id (from list_courses)
+    /// Course id (from list_courses)
     course_id: i64,
 }
 
 #[derive(Deserialize, schemars::JsonSchema)]
 pub struct ForumDiscussionsParams {
-    /// The forum id (from get_course_overview)
+    /// Forum id (from get_course_overview)
     forum_id: i64,
 }
 
 #[derive(Deserialize, schemars::JsonSchema)]
 pub struct DiscussionPostsParams {
-    /// The discussion id (from get_forum_discussions)
+    /// Discussion id (from get_forum_discussions)
     discussion_id: i64,
 }
 
 #[derive(Deserialize, schemars::JsonSchema)]
 pub struct NewDiscussionParams {
-    /// The forum id
+    /// Forum id
     forum_id: i64,
-    /// Discussion subject
+    /// Subject
     subject: String,
-    /// Discussion message body (plain text or HTML)
+    /// Body (plain text or HTML)
     message: String,
 }
 
 #[derive(Deserialize, schemars::JsonSchema)]
 pub struct ReplyParams {
-    /// The post id to reply to (from get_discussion_posts); replying to the
-    /// opening post is replying to the thread
+    /// Post id from get_discussion_posts (use opening_post_id to reply to the thread)
     post_id: i64,
-    /// Reply subject
+    /// Subject
     subject: String,
-    /// Reply message body (plain text or HTML)
+    /// Body (plain text or HTML)
     message: String,
 }
 
 #[derive(Deserialize, schemars::JsonSchema)]
 pub struct AssignmentIdParams {
-    /// The assignment id (from get_course_overview)
+    /// Assignment id (from get_course_overview or get_grades)
     assignment_id: i64,
 }
 
 #[derive(Deserialize, schemars::JsonSchema)]
 pub struct SubmitAssignmentParams {
-    /// The assignment id
+    /// Assignment id
     assignment_id: i64,
-    /// Online-text submission content (HTML or plain text)
+    /// Online text (plain text or HTML)
     text: Option<String>,
-    /// Draft item id from upload_file (file submission)
+    /// Draft item_id from upload_file
     item_id: Option<i64>,
-    /// Finalize the submission for grading. Only needed when the assignment
-    /// enables draft submissions (see get_assignment: draft_required);
-    /// defaults to false so saving stays reversible
+    /// Finalize for grading (when draft_required is true); default false
     finalize: Option<bool>,
 }
 
 #[derive(Deserialize, schemars::JsonSchema)]
 pub struct FetchFileParams {
-    /// Moodle file URL (from get_course_overview / get_assignment /
-    /// get_discussion_posts)
+    /// Same-site Moodle file URL
     url: String,
 }
 
 #[derive(Deserialize, schemars::JsonSchema)]
 pub struct DownloadFileParams {
-    /// Moodle file URL (from get_course_overview / get_assignment /
-    /// get_discussion_posts)
+    /// Same-site Moodle file URL
     url: String,
-    /// Local path to write the content to
+    /// Local destination path
     save_to: String,
-    /// Replace save_to if it already exists (default: refuse to overwrite)
+    /// Overwrite existing file (default false)
     overwrite: Option<bool>,
 }
 
 #[derive(Deserialize, schemars::JsonSchema)]
 pub struct UploadFileParams {
-    /// Local file path to read and upload
+    /// Local file path
     path: String,
-    /// File name to store in the draft area; defaults to the file name in path
+    /// Filename in draft area (defaults to path basename)
     filename: Option<String>,
-    /// Draft item id; omit to create a new draft area
+    /// Existing draft item_id to append to; omit for a new draft area
     item_id: Option<i64>,
 }
 
 #[derive(Deserialize, schemars::JsonSchema)]
 pub struct GradesParams {
-    /// The Moodle course id; omit for a cross-course summary of final grades
+    /// Course id; omit for cross-course summary
     course_id: Option<i64>,
 }
 
 #[derive(Deserialize, schemars::JsonSchema)]
 pub struct ScheduleParams {
-    /// Start of the time window as a unix timestamp (seconds); defaults to now
+    /// Window start, unix seconds (default: now)
     time_from: Option<i64>,
-    /// End of the time window as a unix timestamp (seconds); defaults to now + 30 days
+    /// Window end, unix seconds (default: now + 30d)
     time_to: Option<i64>,
-    /// Restrict to these course ids; omit for all enrolled courses
+    /// Filter by course ids (default: all enrolled)
     course_ids: Option<Vec<i64>>,
 }
 
@@ -149,19 +144,19 @@ pub struct ScheduleParams {
 pub struct NotificationsParams {
     /// Filter by read state; omit for all
     read: Option<bool>,
-    /// Max notifications returned (default 20; 0 counts as the default)
+    /// Max items (default 20)
     limit: Option<u32>,
 }
 
 #[derive(Deserialize, schemars::JsonSchema)]
 pub struct ConversationsParams {
-    /// Max conversations returned (default 20; 0 counts as the default)
+    /// Max conversations (default 20)
     limit: Option<u32>,
 }
 
 #[derive(Deserialize, schemars::JsonSchema)]
 pub struct SendMessageParams {
-    /// Recipient user id (from get_conversations members / get_user)
+    /// Recipient user id (from get_conversations or get_user)
     user_id: i64,
     /// Message text
     text: String,
@@ -169,9 +164,9 @@ pub struct SendMessageParams {
 
 #[derive(Deserialize, schemars::JsonSchema)]
 pub struct GetUserParams {
-    /// Which field to match: "username" | "email" | "id" | "idnumber"
+    /// Field to match
     field: UserField,
-    /// The value of that field
+    /// Exact value to match
     value: String,
 }
 
@@ -186,32 +181,29 @@ pub enum UserField {
 
 #[derive(Deserialize, schemars::JsonSchema)]
 pub struct SearchUsersParams {
-    /// Search keywords — a name or username fragment. Required: empty or
-    /// omitted searches are rejected client-side (they would match every
-    /// user on the site and time out)
+    /// Name or username keyword (required; non-empty)
     search: Option<String>,
-    /// Max users returned (default 20; 0 counts as the default)
+    /// Max users (default 20)
     limit: Option<u32>,
 }
 
 #[derive(Deserialize, schemars::JsonSchema)]
 pub struct QuizAttemptsParams {
-    /// The quiz id (from get_course_overview)
+    /// Quiz id (from get_course_overview)
     quiz_id: i64,
 }
 
 #[derive(Deserialize, schemars::JsonSchema)]
 pub struct RawCallParams {
-    /// The Moodle WS function name (see list_ws_functions)
+    /// Moodle WS function name (from list_ws_functions)
     wsfunction: String,
-    /// Function parameters as a JSON object; nested arrays/objects are
-    /// flattened to Moodle's PHP bracket notation
+    /// JSON object of parameters (nested structures are PHP-bracket flattened)
     params: Option<Value>,
 }
 
 #[derive(Deserialize, schemars::JsonSchema)]
 pub struct ListWsFunctionsParams {
-    /// Keyword to filter function names (case-insensitive substring)
+    /// Case-insensitive substring filter
     query: String,
 }
 
@@ -374,7 +366,7 @@ impl MoodleMcp {
     }
 
     #[tool(
-        description = "Identify the token owner (user_id, username, fullname) and the connected Moodle site/release, plus the active timestamp timezone, read-only mode, and this MCP server's version. Also a quick connectivity check: if this fails, the site URL or token is usually wrong.",
+        description = "Get current user, Moodle site/release, timezone, and server info.",
         annotations(read_only_hint = true)
     )]
     async fn whoami(&self, Parameters(_): Parameters<Empty>) -> Result<CallToolResult, McpError> {
@@ -389,7 +381,7 @@ impl MoodleMcp {
     }
 
     #[tool(
-        description = "List the courses you are enrolled in (course_id, name, dates, progress), optionally filtered by name. The starting point of navigation: course_id feeds get_course_overview, course_ids feed get_schedule.",
+        description = "List enrolled courses.",
         annotations(read_only_hint = true)
     )]
     async fn list_courses(
@@ -404,7 +396,7 @@ impl MoodleMcp {
     }
 
     #[tool(
-        description = "Get the full map of one course as a markdown document: every section with its summary text (lecture links, instructions, notices), activity descriptions (the assignment specs), files (download URLs included), plus assignments, quizzes, forums and graded items. Restricted or hidden items are marked as such. The hub for anything about one course — assignment_id, quiz_id and forum_id for the per-item tools all come from here. course_id comes from list_courses.",
+        description = "Get a course's markdown overview: sections, activities, files, assignments, quizzes, forums, and grades.",
         annotations(read_only_hint = true)
     )]
     async fn get_course_overview(
@@ -422,7 +414,7 @@ impl MoodleMcp {
     }
 
     #[tool(
-        description = "List the discussions in one forum (subject, preview of the opening post, author, replies, pinned/locked); each row's discussion_id opens get_discussion_posts and opening_post_id targets reply_to_discussion. forum_id comes from get_course_overview.",
+        description = "List discussions in a forum.",
         annotations(read_only_hint = true)
     )]
     async fn get_forum_discussions(
@@ -444,7 +436,7 @@ impl MoodleMcp {
     }
 
     #[tool(
-        description = "Read a whole discussion thread: the opening post and every reply in order, with author, timestamps, converted message text and post attachments. Each post's post_id is the reply target for reply_to_discussion; discussion_id comes from get_forum_discussions.",
+        description = "Read all posts in a forum discussion thread.",
         annotations(read_only_hint = true)
     )]
     async fn get_discussion_posts(
@@ -455,7 +447,7 @@ impl MoodleMcp {
     }
 
     #[tool(
-        description = "Start a new discussion in a forum. WRITE operation — confirm with the user before calling.",
+        description = "Start a new forum discussion. Confirm before calling.",
         annotations(destructive_hint = false)
     )]
     async fn create_forum_discussion(
@@ -469,7 +461,7 @@ impl MoodleMcp {
     }
 
     #[tool(
-        description = "Reply to a forum post (replying to the opening post = replying to the thread). WRITE operation — confirm with the user before calling.",
+        description = "Reply to a forum post. Confirm before calling.",
         annotations(destructive_hint = false)
     )]
     async fn reply_to_discussion(
@@ -480,7 +472,7 @@ impl MoodleMcp {
     }
 
     #[tool(
-        description = "Get everything about one assignment as a markdown document: times, draft/attempt state, full description, attachments (with URLs), your submission (text/files), grade and teacher feedback. Check draft_required here before submit_assignment — it decides whether finalize=true is needed. assignment_id comes from get_course_overview or get_grades.",
+        description = "Get an assignment's markdown details: prompt, files, submission state (including draft_required), grade, and feedback.",
         annotations(read_only_hint = true)
     )]
     async fn get_assignment(
@@ -496,9 +488,7 @@ impl MoodleMcp {
     // No annotations: the spec defaults (read_only=false, destructive=true)
     // are the accurate, conservative claim — saving replaces the existing
     // submission content.
-    #[tool(
-        description = "Submit an assignment: online text and/or draft files (item_id from upload_file). Set finalize=true only when the assignment enables draft submissions (see get_assignment). WRITE operation — confirm with the user before calling."
-    )]
+    #[tool(description = "Submit an assignment (draft by default). Confirm before calling.")]
     async fn submit_assignment(
         &self,
         Parameters(p): Parameters<SubmitAssignmentParams>,
@@ -516,7 +506,7 @@ impl MoodleMcp {
     }
 
     #[tool(
-        description = "Get grades: without course_id, a cross-course summary of final grades; with course_id, every grade item of that course (quizzes, manual items, course total) with ranges, weights and teacher feedback. Assignment items carry assignment_id for direct chaining into get_assignment.",
+        description = "Get final grades across courses, or detailed grade items for one course.",
         annotations(read_only_hint = true)
     )]
     async fn get_grades(
@@ -537,7 +527,7 @@ impl MoodleMcp {
     }
 
     #[tool(
-        description = "Get your timeline of deadlines: assignment due dates, quiz closes and calendar events in a single list, sorted by time. Defaults to the next 30 days across all enrolled courses.",
+        description = "List upcoming deadlines (assignments, quizzes, calendar events) sorted by time.",
         annotations(read_only_hint = true)
     )]
     async fn get_schedule(
@@ -570,7 +560,7 @@ impl MoodleMcp {
     }
 
     #[tool(
-        description = "Get your recent notifications (announcements, grade releases, teacher messages); for two-way conversations use get_conversations.",
+        description = "List recent notifications; use get_conversations for two-way chats.",
         annotations(read_only_hint = true)
     )]
     async fn get_notifications(
@@ -620,7 +610,7 @@ impl MoodleMcp {
     }
 
     #[tool(
-        description = "Get your messaging conversations (display name, unread state, last message, member ids for send_message).",
+        description = "List direct/group messaging conversations.",
         annotations(read_only_hint = true)
     )]
     async fn get_conversations(
@@ -636,7 +626,7 @@ impl MoodleMcp {
     }
 
     #[tool(
-        description = "Send a direct message to a user. WRITE operation — the message is sent as you; draft it and confirm with the user before calling.",
+        description = "Send a direct message to a user. Confirm before calling.",
         annotations(destructive_hint = false)
     )]
     async fn send_message(
@@ -647,7 +637,7 @@ impl MoodleMcp {
     }
 
     #[tool(
-        description = "Look up one user's profile by an exact id, username, email or idnumber — resolves ids from conversations, notifications and forum posts into names/emails; for keyword search use search_users. Whether other students' profiles are visible is the site's privacy policy.",
+        description = "Look up one user by exact field; use search_users for keyword search.",
         annotations(read_only_hint = true)
     )]
     async fn get_user(
@@ -664,7 +654,7 @@ impl MoodleMcp {
     }
 
     #[tool(
-        description = "Search users by a keyword (a name or username fragment). May be permission-denied for student accounts (the error will say so); for exact-id lookups use get_user.",
+        description = "Search users by keyword; use get_user for exact lookups.",
         annotations(read_only_hint = true)
     )]
     async fn search_users(
@@ -694,7 +684,7 @@ impl MoodleMcp {
     }
 
     #[tool(
-        description = "Get your attempts on a quiz: state, start/finish times, total marks. quiz_id comes from get_course_overview. Quiz-taking itself is intentionally not provided.",
+        description = "List your attempts and scores for a quiz.",
         annotations(read_only_hint = true)
     )]
     async fn get_quiz_attempts(
@@ -709,7 +699,7 @@ impl MoodleMcp {
     }
 
     #[tool(
-        description = "Fetch a Moodle file and return its content as markdown: documents (PDF, Word, PowerPoint, Excel, ODF, RTF, EPUB, CSV), HTML pages and plain text are returned inline; other binaries (zip, images) are rejected — use download_file instead. Only same-site Moodle URLs are accepted; for external links use your own web tooling (MOODLE_ALLOW_EXTERNAL_FETCH=1 opts out).",
+        description = "Fetch a same-site Moodle document or text file as markdown; use download_file for other binaries.",
         annotations(read_only_hint = true)
     )]
     async fn fetch_file(
@@ -723,7 +713,7 @@ impl MoodleMcp {
     }
 
     #[tool(
-        description = "Download a Moodle file to a local path (metadata only — binary payloads never enter the conversation). Refuses to overwrite an existing save_to unless overwrite=true. Only same-site Moodle URLs are accepted; for external links use your own web tooling (MOODLE_ALLOW_EXTERNAL_FETCH=1 opts out).",
+        description = "Download a same-site Moodle file to disk.",
         annotations(destructive_hint = false, idempotent_hint = true)
     )]
     async fn download_file(
@@ -745,7 +735,7 @@ impl MoodleMcp {
     }
 
     #[tool(
-        description = "Upload a local file to the user's draft file area and return the draft item_id for submit_assignment. Multiple files: call repeatedly with the same item_id. WRITE operation — confirm with the user before calling.",
+        description = "Upload a local file to the draft area and return item_id for submit_assignment. Confirm before calling.",
         annotations(destructive_hint = false)
     )]
     async fn upload_file(
@@ -762,7 +752,7 @@ impl MoodleMcp {
     // No annotations: the spec defaults (destructive=true) stay
     // conservative for an arbitrary WS surface.
     #[tool(
-        description = "Call any Moodle web service function by name with free-form JSON parameters (advanced escape hatch). Nested arrays/objects are flattened to Moodle's PHP bracket notation. The function must be enabled for this token — discover candidates with list_ws_functions. WARNING: destructive functions (delete/block/reset) take effect immediately without confirmation — double-check with the user first."
+        description = "Call an enabled Moodle WS function by name. Confirm before destructive calls."
     )]
     async fn call_ws_function(
         &self,
@@ -791,7 +781,7 @@ impl MoodleMcp {
     }
 
     #[tool(
-        description = "Search the Moodle WS functions this token may call (case-insensitive substring, e.g. 'wiki', 'forum', 'assign'). Matches can then be executed via call_ws_function.",
+        description = "Search Moodle WS functions enabled for this token.",
         annotations(read_only_hint = true)
     )]
     async fn list_ws_functions(
@@ -807,16 +797,11 @@ impl MoodleMcp {
 impl ServerHandler for MoodleMcp {
     fn get_info(&self) -> ServerConfig {
         let mut instructions =
-            "Moodle MCP server: read and operate a Moodle site through its web services \
-             as the token owner. Navigation: list_courses → get_course_overview → \
-             per-item tools. All write operations (assignment submissions, forum posts, \
-             messages) act as the token owner — confirm intent with the user before \
-             submitting or sending."
+            "Moodle web-service tools acting as the token owner. Flow: list_courses -> \
+             get_course_overview -> item tools. Confirm with the user before write operations."
                 .to_string();
         if self.read_only {
-            instructions.push_str(
-                " Read-only mode is active: write, upload and raw-call tools are disabled.",
-            );
+            instructions.push_str(" Read-only mode is active.");
         }
         ServerConfig::new(ServerCapabilities::builder().enable_tools().build())
             .with_server_info(Implementation::new("moodle-mcp", env!("CARGO_PKG_VERSION")))

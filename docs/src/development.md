@@ -100,17 +100,20 @@ and are review-gated, not optional:
 
 - **Never write to stdout.** stdout is the MCP JSON-RPC stream; logs go
   to stderr via `tracing` (`RUST_LOG` for advanced filtering).
-- **Write tools must say so.** Their descriptions carry "WRITE operation
-  — confirm with the user before calling", and drafts are preferred over
-  finalizing submissions. Quiz-taking is intentionally not provided —
-  don't add it.
+- **Write tools must say so.** Their descriptions end with a short
+  confirmation note ("Confirm before calling.", or "Confirm before
+  destructive calls." on `call_ws_function`), while policy switches
+  (`MOODLE_READ_ONLY`, `MOODLE_DISABLE_TOOLS`, `MOODLE_ENABLE_WS_FUNCTION`)
+  gate access. Drafts are preferred over finalizing submissions.
+  Quiz-taking is intentionally not provided — don't add it.
 - **Annotations have a policy.** Read tools set `read_only_hint = true`;
   additive write tools set `destructive_hint = false`; overwriting
   surfaces (`submit_assignment`, `call_ws_function`) keep the spec
   default. Preserve these when adding tools.
-- **Tool descriptions are structured prose** — purpose first, workflow
-  and boundary sentences only where a real confusion pair exists, then
-  upstream id chaining. No section labels, no examples.
+- **Tool descriptions stay terse** — purpose first, plus real confusion
+  pairs only. Don't list output fields, repeat parameter docs or ID
+  chaining (keep those on parameter fields), cite env vars, or add
+  examples.
 - **Comments explain why, never what** — version quirks, trade-offs,
   upstream Moodle source links. No step-by-step stories.
 

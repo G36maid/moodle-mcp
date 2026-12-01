@@ -36,8 +36,8 @@ use crate::tools::{
 #[command(
     name = "moodle-mcp",
     version,
-    about = "Moodle MCP server and CLI — serve MCP clients over stdio (default), or call the same tools as subcommands",
-    after_help = "Credentials: `moodle-mcp auth` stores them once; MOODLE_URL/MOODLE_TOKEN override. Environment variables and tool surfaces: see the docs (configuration)."
+    about = "Moodle MCP server and CLI",
+    after_help = "Run `moodle-mcp auth` to store credentials (MOODLE_URL/MOODLE_TOKEN override)."
 )]
 pub struct Cli {
     #[command(subcommand)]
@@ -46,230 +46,230 @@ pub struct Cli {
 
 #[derive(Subcommand)]
 pub enum Command {
-    /// Serve MCP over stdio — what MCP clients launch (also the default with no subcommand)
+    /// Serve MCP over stdio (default)
     Serve,
 
-    /// Obtain and store the web service token, or inspect/remove it (default action: login)
+    /// Manage stored credentials (default: login)
     Auth {
         #[command(subcommand)]
         action: Option<AuthAction>,
     },
 
-    /// Install the agent skill (SKILL.md) that teaches CLI-aware agents these subcommands
+    /// Install the agent skill (SKILL.md)
     Init {
-        /// Print the skill to stdout instead of installing it into agent directories
+        /// Print SKILL.md to stdout instead of installing
         #[arg(long)]
         stdout: bool,
     },
 
-    /// Identify the token owner (user_id, username, fullname) and the connected Moodle site/release — also a connectivity check
+    /// Show current user, Moodle site/release, and server info
     Whoami,
 
-    /// List the courses you are enrolled in (course_id, name, dates, progress)
+    /// List enrolled courses
     ListCourses {
-        /// Filter courses by name (case-insensitive substring); omit for all
+        /// Case-insensitive course name filter
         #[arg(long)]
         search: Option<String>,
     },
 
-    /// The full map of one course: sections, activities, files, assignments, quizzes, forums and graded items
+    /// Get a course's overview (sections, activities, files, assignments, quizzes, forums, grades)
     GetCourseOverview {
-        /// The Moodle course id (from list-courses)
+        /// Course id (from list-courses)
         #[arg(long)]
         course_id: i64,
-        /// Print the markdown document instead of JSON
+        /// Print markdown instead of JSON
         #[arg(long)]
         markdown: bool,
     },
 
-    /// Your timeline of deadlines: assignment due dates, quiz closes and calendar events, sorted by time
+    /// List upcoming deadlines sorted by time
     GetSchedule {
-        /// Start of the time window as a unix timestamp (seconds); defaults to now
+        /// Window start, unix seconds (default: now)
         #[arg(long)]
         from: Option<i64>,
-        /// End of the time window as a unix timestamp (seconds); defaults to now + 30 days (--days overrides)
+        /// Window end, unix seconds (default: now + 30d; overrides --days)
         #[arg(long)]
         to: Option<i64>,
-        /// Window length in days from now (default 30); ignored when --to is given
+        /// Window length in days from now (default 30; ignored with --to)
         #[arg(long, value_parser = clap::value_parser!(i64).range(1..))]
         days: Option<i64>,
-        /// Restrict to these course ids, comma-separated (e.g. 1,2,3); omit for all enrolled courses
+        /// Comma-separated course ids (default: all enrolled)
         #[arg(long)]
         course_ids: Option<String>,
     },
 
-    /// One assignment's spec, status and your submission state (due date, grading, drafts, feedback)
+    /// Get an assignment's details, submission state, grade, and feedback
     GetAssignment {
-        /// The assignment id (from get-course-overview)
+        /// Assignment id (from get-course-overview or get-grades)
         #[arg(long)]
         assignment_id: i64,
-        /// Print the markdown document instead of JSON
+        /// Print markdown instead of JSON
         #[arg(long)]
         markdown: bool,
     },
 
-    /// Save an assignment submission as a draft (online text and/or uploaded files) — WRITE operation acting as you; finalize for grading only with --finalize
+    /// Submit an assignment (draft by default; write)
     SubmitAssignment {
-        /// The assignment id (from get-course-overview)
+        /// Assignment id
         #[arg(long)]
         assignment_id: i64,
-        /// Online-text submission content (HTML or plain text)
+        /// Online text (plain text or HTML)
         #[arg(long)]
         text: Option<String>,
-        /// Draft item id from upload-file (file submission)
+        /// Draft item_id from upload-file
         #[arg(long)]
         item_id: Option<i64>,
-        /// Finalize the submission for grading — without it the submission stays a reversible draft
+        /// Finalize for grading instead of saving a draft
         #[arg(long)]
         finalize: bool,
     },
 
-    /// Grades: all courses (final-grade summary) or one course (every grade item with ranges, weights, feedback)
+    /// Get final grades across courses, or grade items for one course
     GetGrades {
-        /// The Moodle course id; omit for a cross-course summary of final grades
+        /// Course id; omit for cross-course summary
         #[arg(long)]
         course_id: Option<i64>,
     },
 
-    /// Your recent notifications (announcements, grade releases, teacher messages)
+    /// List recent notifications
     GetNotifications {
         /// Filter by read state (true/false); omit for all
         #[arg(long)]
         read: Option<bool>,
-        /// Max notifications returned (default 20)
+        /// Max items (default 20)
         #[arg(long)]
         limit: Option<u32>,
     },
 
-    /// Your messaging conversations (display name, unread state, last message, member ids)
+    /// List messaging conversations
     GetConversations {
-        /// Max conversations returned (default 20)
+        /// Max conversations (default 20)
         #[arg(long)]
         limit: Option<u32>,
     },
 
-    /// Send a direct message to a user — WRITE operation: the message is sent as you
+    /// Send a direct message to a user (write)
     SendMessage {
-        /// Recipient user id (from get-conversations members / get-user)
+        /// Recipient user id (from get-conversations or get-user)
         #[arg(long)]
         user_id: i64,
         /// Message text
         text: String,
     },
 
-    /// List the discussions in one forum (subject, preview, author, replies, pinned/locked)
+    /// List discussions in a forum
     GetForumDiscussions {
-        /// The forum id (from get-course-overview)
+        /// Forum id (from get-course-overview)
         #[arg(long)]
         forum_id: i64,
     },
 
-    /// Read one discussion thread: the opening post and all replies
+    /// Read all posts in a discussion thread
     GetDiscussionPosts {
-        /// The discussion id (from get-forum-discussions)
+        /// Discussion id (from get-forum-discussions)
         #[arg(long)]
         discussion_id: i64,
     },
 
-    /// Start a new discussion in a forum — WRITE operation: posted as you
+    /// Start a new forum discussion (write)
     CreateForumDiscussion {
-        /// The forum id
+        /// Forum id
         #[arg(long)]
         forum_id: i64,
-        /// Discussion subject
+        /// Subject
         #[arg(long)]
         subject: String,
-        /// Discussion message body (plain text or HTML)
+        /// Body (plain text or HTML)
         #[arg(long)]
         message: String,
     },
 
-    /// Reply to a forum post — WRITE operation: posted as you
+    /// Reply to a forum post (write)
     ReplyToDiscussion {
-        /// The post id to reply to (from get-discussion-posts); replying to the opening post is replying to the thread
+        /// Post id from get-discussion-posts (use opening_post_id for the thread)
         #[arg(long)]
         post_id: i64,
-        /// Reply subject
+        /// Subject
         #[arg(long)]
         subject: String,
-        /// Reply message body (plain text or HTML)
+        /// Body (plain text or HTML)
         #[arg(long)]
         message: String,
     },
 
-    /// Your attempts on a quiz: state, start/finish times, total marks (quiz-taking is intentionally not provided)
+    /// List your attempts and scores for a quiz
     GetQuizAttempts {
-        /// The quiz id (from get-course-overview)
+        /// Quiz id (from get-course-overview)
         #[arg(long)]
         quiz_id: i64,
     },
 
-    /// Look up one user's profile by exact id, username, email or idnumber
+    /// Look up one user by exact field
     GetUser {
-        /// Which field to match
+        /// Field to match
         #[arg(long, value_enum)]
         field: UserField,
-        /// The value of that field
+        /// Exact value to match
         #[arg(long)]
         value: String,
     },
 
-    /// Search users by a keyword (name or username fragment); may be permission-denied for student accounts
+    /// Search users by keyword
     SearchUsers {
-        /// Search keywords — a name or username fragment; required (empty searches are rejected client-side)
+        /// Name or username keyword (required)
         #[arg(long)]
         search: Option<String>,
-        /// Max users returned (default 20)
+        /// Max users (default 20)
         #[arg(long)]
         limit: Option<u32>,
     },
 
-    /// Fetch a Moodle file and return its content as markdown (documents, HTML, text) — other binaries are rejected; use download-file
+    /// Fetch a same-site Moodle document or text file as markdown
     FetchFile {
-        /// Moodle file URL (from get-course-overview / get-assignment / get-discussion-posts)
+        /// Same-site Moodle file URL
         url: String,
-        /// Print only the markdown/content field instead of the full JSON
+        /// Print markdown content instead of JSON
         #[arg(long)]
         markdown: bool,
     },
 
-    /// Download a Moodle file to a local path (metadata JSON only; bytes go to disk) — refuses to overwrite unless --overwrite
+    /// Download a same-site Moodle file to disk
     DownloadFile {
-        /// Moodle file URL
+        /// Same-site Moodle file URL
         url: String,
-        /// Local path to write the content to
+        /// Local destination path
         #[arg(long)]
         save_to: String,
-        /// Replace save_to if it already exists
+        /// Overwrite existing file
         #[arg(long)]
         overwrite: bool,
     },
 
-    /// Upload a local file to your draft file area and print the draft item_id for submit-assignment — WRITE operation
+    /// Upload a local file to the draft area and print item_id (write)
     UploadFile {
-        /// Local file path to read and upload
+        /// Local file path
         path: String,
-        /// File name to store in the draft area; defaults to the file name in path
+        /// Filename in draft area (defaults to path basename)
         #[arg(long)]
         filename: Option<String>,
-        /// Draft item id to add to (same value for multiple files); omit to create a new draft area
+        /// Existing draft item_id to append to; omit for a new draft area
         #[arg(long)]
         item_id: Option<i64>,
     },
 
-    /// Search the raw web-service functions this token may call (case-insensitive substring) — escape-hatch discovery; requires MOODLE_ENABLE_WS_FUNCTION=true
+    /// Search enabled Moodle WS functions (requires MOODLE_ENABLE_WS_FUNCTION=true)
     ListWsFunctions {
-        /// Substring to match against function names (e.g. forum, assign); omitting it prints the usage hint instead
+        /// Case-insensitive substring filter
         #[arg(long)]
         query: Option<String>,
     },
 
-    /// Call any Moodle web-service function by name with free-form JSON parameters — advanced escape hatch; requires MOODLE_ENABLE_WS_FUNCTION=true, and destructive functions take effect immediately
+    /// Call an enabled Moodle WS function (requires MOODLE_ENABLE_WS_FUNCTION=true)
     CallWsFunction {
-        /// The wsfunction name (from list-ws-functions)
+        /// Moodle WS function name (from list-ws-functions)
         #[arg(long)]
         wsfunction: String,
-        /// Parameters as a JSON object; nested arrays/objects are flattened to Moodle's PHP bracket notation
+        /// JSON object of parameters
         #[arg(long)]
         params: Option<String>,
     },
