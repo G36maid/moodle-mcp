@@ -1,12 +1,4 @@
-# cargo-audit policy. The three zip advisories below (RUSTSEC-2026-0367,
-# -0368, -0369: suid/symlink escapes in ZipArchive::extract) are unreachable
-# here: anydoc 0.2.4 — the only zip consumer — reads zip-based documents
-# (docx/xlsx/pptx) entry-by-entry in memory and never extracts to the
-# filesystem. anydoc still pins zip ^8; drop these ignores when it ships
-# zip >= 9. Time-boxed: revisit by 2026-11-19.
-[advisories]
-ignore = [
-    "RUSTSEC-2026-0367",
-    "RUSTSEC-2026-0368",
-    "RUSTSEC-2026-0369",
-]
+# cargo-audit policy: no ignores right now. The three zip advisory ignores
+# (RUSTSEC-2026-0367/-0368/-0369) were dropped when anydoc 0.2.5 moved to
+# zip 9.7 — the fixed line. If an advisory lands that is genuinely
+# unreachable here, re-add it with the reason and a revisit date.

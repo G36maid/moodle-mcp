@@ -4,6 +4,18 @@ All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versioning
 follows [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+### Changed
+
+- dependency refresh clearing all 12 RustSec advisories the audit job
+  flagged: `rmcp` 3.5 → 3.12 (SSRF host-string check, unbounded buffering
+  and schema-cache fixes), `anydoc` 0.2.5 pulling `zip` 9.7 (the five zip
+  extraction advisories) and `url` 2.5.9, `cookie` 0.18.3,
+  `rustls-webpki` 0.103.17, `webpki-root-certs` 1.0.12, `rustix` 1.1.6,
+  `tokio` 1.54 along the way — full test suite green on the new set, and
+  the time-boxed zip advisory ignores left `.cargo/audit.toml`
+
 ## [0.3.0] - 2026-12-01
 
 ### Added
