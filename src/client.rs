@@ -416,6 +416,33 @@ impl MoodleClient {
             });
             return Err(MoodleError::from_exception(exc));
         }
+        // A bare {error, errorcode} object (no `exception` key, not an
+        // array) is upload.php's third failure shape — seen when two
+        // uploads of the same filename into the same draft item race: the
+        // loser gets HTTP 200 and `storedfilenotcreated`. Mapping it here
+        // names the real cause instead of the downstream "no file records"
+        // dead end.
+        if let Some(obj) = value.as_object()
+            && !obj.contains_key("exception")
+            && obj
+                .get("error")
+                .and_then(Value::as_str)
+                .is_some_and(|e| !e.is_empty())
+        {
+            return Err(MoodleError::Api {
+                exception: "upload_failed".into(),
+                errorcode: obj
+                    .get("errorcode")
+                    .and_then(Value::as_str)
+                    .unwrap_or("uploaderror")
+                    .to_string(),
+                message: obj
+                    .get("error")
+                    .and_then(Value::as_str)
+                    .unwrap_or("upload rejected")
+                    .to_string(),
+            });
+        }
         // upload.php ALSO reports per-file failures with HTTP 200 and an
         // error record that has no `exception` key (`filenameexist`,
         // `fileoversized`, …). A record carrying a non-empty `error` means

@@ -101,7 +101,14 @@ pub async fn get_assignment(
 
     // Modern Moodle nests everything under assignments[0]; 3.7 returns
     // lastattempt{submission} + top-level feedback. Normalize both. A null
-    // submission (never submitted) is legitimate, not an error.
+    // submission (never submitted) is legitimate, not an error. A 3.7 site
+    // also answers gradingsummary-only for a course past its end date — the
+    // submission/feedback data simply stops being visible to the web
+    // service, so treat that as a no-visibility state, not a protocol
+    // error: the spec below still renders and grades live in get_grades.
+    let concluded_no_visibility = status.get("gradingsummary").is_some()
+        && status.get("lastattempt").is_none()
+        && crate::util::first_of(&status, "assignments").is_none();
     let (submission, feedback, gradingstatus) =
         if let Some(a) = crate::util::first_of(&status, "assignments") {
             (
@@ -118,9 +125,9 @@ pub async fn get_assignment(
                 la.get("gradingstatus").cloned().unwrap_or(Value::Null),
             )
         } else {
-            return Err(MoodleError::InvalidBody(
-                "unexpected submission status response".into(),
-            ));
+            // gradingsummary-only (concluded course on 3.7): no submission
+            // or feedback is visible through the web service any more.
+            (Value::Null, Value::Null, Value::Null)
         };
 
     let mut sub_files: Vec<Value> = Vec::new();
@@ -188,15 +195,19 @@ pub async fn get_assignment(
         .collect();
 
     let draft_required = assignment.get("submissiondraft").and_then(Value::as_i64) == Some(1);
-    let submission_status = submission
-        .get("status")
-        .and_then(Value::as_str)
-        .unwrap_or(if draft_required {
-            "not started"
-        } else {
-            "no submission yet"
-        })
-        .to_string();
+    let submission_status = if concluded_no_visibility {
+        "unavailable — the course has ended".to_string()
+    } else {
+        submission
+            .get("status")
+            .and_then(Value::as_str)
+            .unwrap_or(if draft_required {
+                "not started"
+            } else {
+                "no submission yet"
+            })
+            .to_string()
+    };
 
     let course_name = course.get("fullname").cloned().unwrap_or(Value::Null);
     let course_id = assignment.get("course").cloned().unwrap_or(Value::Null);
@@ -211,7 +222,7 @@ pub async fn get_assignment(
         .and_then(Value::as_array)
         .map_or(0, |a| a.len());
 
-    let structured = json!({
+    let mut structured = json!({
         "assignment_id": assignment_id,
         "cmid": assignment.get("cmid").cloned().unwrap_or(Value::Null),
         "course_id": course_id,
@@ -239,6 +250,15 @@ pub async fn get_assignment(
         "feedback_comment": fb_comment,
         "feedback_files": fb_files,
     });
+    if concluded_no_visibility {
+        structured.as_object_mut().unwrap().insert(
+            "submission_note".into(),
+            json!(
+                "the course has ended — Moodle no longer exposes submission or feedback \
+                 data for it; final grades are in get_grades"
+            ),
+        );
+    }
 
     let iso = |v: &Value| v.as_str().unwrap_or("—").to_string();
     let mut md = String::new();
@@ -259,6 +279,13 @@ pub async fn get_assignment(
         iso(&structured["times"]["due"]),
         iso(&structured["times"]["cutoff"]),
     ));
+    if concluded_no_visibility {
+        md.push_str(
+            "> The course has ended — Moodle no longer exposes this assignment's \
+             submission or feedback data through the web service. Final grades: \
+             `get_grades` with this course_id.\n\n",
+        );
+    }
     md.push_str(&format!(
         "**Submission**: {} · **Draft required**: {} · **Attempts**: {} (previous: {prev_count}) · **Graded**: {}\n\n",
         submission_status,
@@ -321,6 +348,8 @@ pub async fn get_assignment(
                 ));
             }
         }
+    } else if concluded_no_visibility {
+        md.push_str("_Submission and feedback data are unavailable for this ended course._\n");
     } else if submission.is_null() {
         md.push_str("_Not submitted yet._\n");
     }
