@@ -418,6 +418,63 @@ async fn null_submission_renders_as_not_submitted() {
     );
 }
 
+/// 3.7 answers mod_assign_get_submission_status with ONLY `gradingsummary`
+/// for a course past its end date (no `lastattempt`, no `assignments` —
+/// issue #15, verified live on NTNU). That must render the assignment spec
+/// with a course-ended note, not fail with "unexpected submission status
+/// response" — the grade re-check on finished courses is the main use.
+#[tokio::test]
+async fn get_assignment_renders_gradingsummary_only_concluded_course() {
+    let server = MockServer::start().await;
+    Mock::given(method("POST"))
+        .and(body_string_contains(
+            "wsfunction=mod_assign_get_assignments",
+        ))
+        .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+            "courses": [{"id": 101, "fullname": "Old Course", "assignments": [
+                {"id": 115691, "cmid": 9, "name": "Final HW",
+                 "intro": "<p>spec</p>", "submissiondraft": 0}
+            ]}]
+        })))
+        .mount(&server)
+        .await;
+    Mock::given(method("POST"))
+        .and(body_string_contains(
+            "wsfunction=mod_assign_get_submission_status",
+        ))
+        .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+            "gradingsummary": {
+                "participantcount": 46,
+                "submissiondraftscount": 0,
+                "submissionsenabled": true,
+                "submissionsneedgradingcount": 0,
+                "submissionssubmittedcount": 45,
+                "warnofungroupedusers": false
+            },
+            "warnings": []
+        })))
+        .mount(&server)
+        .await;
+
+    let client = client_for(&server).await;
+    let (md, structured) = moodle_mcp::tools::assignments::get_assignment(&client, 115691)
+        .await
+        .expect("gradingsummary-only must render, not error");
+    assert!(md.contains("Final HW"), "{md}");
+    assert!(md.contains("course has ended"), "{md}");
+    assert!(md.contains("get_grades"), "{md}");
+    assert!(md.contains("unavailable"), "{md}");
+    assert_eq!(
+        structured["submission"]["status"],
+        json!("unavailable — the course has ended")
+    );
+    assert!(
+        structured["submission_note"]
+            .as_str()
+            .is_some_and(|n| n.contains("get_grades"))
+    );
+}
+
 /// upload.php replies HTTP 200 with a per-file error record (no exception
 /// key) when it cannot store the file — e.g. the name already exists in the
 /// draft area. That must surface as an error, not `uploaded: true`.

@@ -34,6 +34,14 @@ follows [Semantic Versioning](https://semver.org/).
   ready-to-source `export` line moved behind `--output env` (the raw JSON
   behind `--output json`) for scripted flows
 
+### Fixed
+
+- `get_assignment` works again on assignments in concluded courses:
+  Moodle 3.7 answers `gradingsummary`-only there (no `lastattempt`, no
+  `assignments`), which used to fail with "unexpected submission status
+  response" — it now renders the spec with a course-ended note and
+  points grade lookups at `get_grades` (#15)
+
 ## [0.2.1] - 2026-10-20
 
 ### Added
